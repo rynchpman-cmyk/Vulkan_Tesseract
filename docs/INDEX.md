@@ -15,6 +15,12 @@
 6. [Tesseract Studio](TESSERACT_STUDIO.md) — beginner-facing presets,
    local visual control room, safe stop/resume, and extension contract.
 
+## Axisymmetric vacuum experiments
+
+- [Modified Cartoon solver and GCIBM commands](MODIFIED_CARTOON.md)
+- [Static boundary validation](GCIBM_PHASE1.md)
+- [Moving cuts and common horizon formation](GCIBM_PHASE2.md)
+
 ## Vulkan progression reports
 
 1. [Resident Theory 3.3 port](../VULKAN_THEORY33_PORT_REPORT.md)

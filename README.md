@@ -71,6 +71,11 @@ another. See the [solver guide](docs/MODIFIED_CARTOON.md) and
 [precision study](docs/CARTOON_PRECISION.md) for limitations, tests and
 convergence measurements.
 
+The [GCIBM experiments](docs/MODIFIED_CARTOON.md#immersed-boundary-experiments)
+use separate FP64 drivers for moving ghost cells and a horizon-triggered
+transition from two cuts to one. See the [Phase 2 report](docs/GCIBM_PHASE2.md)
+for the measured costs, limitations and merger results.
+
 ### Tesseract Spacetime Observatory
 
 Studio now includes a ground-up WebGPU volume renderer backed by an explicit

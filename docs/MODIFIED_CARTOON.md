@@ -154,3 +154,41 @@ differences in outer area decreased over nine shared times from 0.18 to
 0.50. The original FP32 run did not show convergence in the evolved constraints
 or combined field differences. The [precision follow-up](CARTOON_PRECISION.md)
 reports the results with double precision.
+
+## Immersed boundary experiments
+
+The experimental ghost-cell immersed boundary method (GCIBM) uses the FP64
+Cartoon backend through separate drivers. The standard puncture runner keeps
+its existing defaults. A rolling predictor supplies the ghost fields at each
+Runge-Kutta stage. It needs regularized interior data and roughly doubles
+the stepping cost in the measured merger runs.
+
+Run these checks from the source checkout. They use the included measurements
+and do not open a Vulkan device.
+
+```powershell
+$py = '.\.venv-slang\Scripts\python.exe'
+& $py -m unittest discover -p 'test_gcib*.py'
+& $py check_gcib_refresh.py
+& $py check_gcib_phase2.py
+```
+
+For a live translation and one head-on collision, run sequentially on an
+FP64-capable Vulkan device. Choose a fresh output directory for each campaign.
+The translation writes runs/gcib2/move96.json. The merger writes a compact
+JSON summary under the specified folder. Repeating the same paths overwrites
+those results.
+
+```powershell
+& $py gcib_dynamic.py 96
+& $py gcib_merger.py 144 --folder runs/gcib2_live
+```
+
+Read the studies in order to follow the boundary changes and failed controls.
+
+1. [Phase 1 static validation](GCIBM_PHASE1.md)
+2. [Incoming shift characteristics](GCIBM_GAUGE.md)
+3. [Angular reconstruction](GCIBM_MODES.md)
+4. [Independent interior predictor](GCIBM_DRIVER.md)
+5. [Refreshing the predictor and matching stages](GCIBM_REFRESH.md)
+6. [Phase 2 moving cuts and merger](GCIBM_PHASE2.md)
