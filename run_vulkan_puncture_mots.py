@@ -6,6 +6,7 @@ import argparse
 import json
 from pathlib import Path
 from typing import Any
+from time import perf_counter
 
 import numpy as np
 
@@ -64,6 +65,10 @@ def classified_names(record: dict[str, object]) -> list[str]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cartoon", action="store_true",
+                        help="experimental folded axisymmetric FD4 vacuum evolution")
+    parser.add_argument("--precision", choices=("fp32", "mixed", "fp64"), default="fp32",
+                        help="Cartoon precision. Mixed keeps the spatial operator in FP32.")
     parser.add_argument("--resolution", type=int, default=120)
     parser.add_argument("--box-length", type=float, default=3.0)
     parser.add_argument("--separation", type=float, default=0.78)
@@ -98,7 +103,7 @@ def main() -> None:
     parser.add_argument(
         "--output-directory",
         type=Path,
-        default=Path("runs/vulkan_ccz4_puncture_mots_n120"),
+        default=None,
     )
     parser.add_argument(
         "--plan-only",
@@ -106,6 +111,9 @@ def main() -> None:
         help="validate and write the production contract without allocating Vulkan",
     )
     args = parser.parse_args()
+    start_time = perf_counter()
+    if args.precision != "fp32" and not args.cartoon:
+        parser.error("non-default precision requires --cartoon")
 
     if args.resolution < 16 or args.box_length <= 0.0:
         parser.error("resolution and box length must be positive")
@@ -125,6 +133,12 @@ def main() -> None:
         (args.box_length,) * 3,
         derivative_order=4,
     )
+    if args.cartoon:
+        from tesseract_nr.cartoon import observer_layout, reconstruct
+
+        if args.resolution % 2 or args.observatory:
+            parser.error("Cartoon requires even resolution and no live observatory")
+        layout = observer_layout(args.resolution, args.box_length)
     observer_parameters = VulkanPunctureMOTSParameters(
         separation=args.separation,
         maximum_degree=args.maximum_degree,
@@ -139,9 +153,9 @@ def main() -> None:
     )
     dt = args.cfl * min(layout.spacing)
     layout_report = layout.diagnostics()
-    # Seven resident state buffers, one RHS, and one three-scalar audit.
-    resident_bytes = (
-        layout.points * (8 * 31 + 3) * np.dtype(np.float32).itemsize
+    resident_bytes = VulkanCCZ4VacuumEvolutionBackend.storage_bytes(
+        args.resolution**2 // 2 if args.cartoon else layout.points,
+        args.cartoon, args.precision,
     )
     configuration = {
         "schema": "vulkan-tesseract.puncture-mots-campaign.v1",
@@ -169,7 +183,22 @@ def main() -> None:
             "none between explicit observation/checkpoint requests"
         ),
     }
-    output = args.output_directory
+    if args.cartoon:
+        configuration.update(
+            evolution="experimental-modified-cartoon",
+            boundary_closure="cartoon-sommerfeld-psi-residual-v2",
+            evolution_shape=[args.resolution // 2, 1, args.resolution],
+            evolution_lengths=[args.box_length / 2, 1.0, args.box_length],
+            layout_role="inscribed Cartesian observer patch",
+        )
+    if args.precision != "fp32":
+        configuration["precision"] = args.precision
+        layout_report["packed_snapshot_bytes"] = layout.points * 31 * 8
+    prefix = "cartoon" if args.precision == "fp32" else f"cartoon_{args.precision}"
+    output = args.output_directory or Path(
+        f"runs/{prefix}_n{args.resolution}" if args.cartoon
+        else "runs/vulkan_ccz4_puncture_mots_n120"
+    )
     output.mkdir(parents=True, exist_ok=True)
     atomic_json(output / "configuration.json", configuration)
     if args.plan_only:
@@ -188,9 +217,11 @@ def main() -> None:
         return
 
     backend = VulkanCCZ4VacuumEvolutionBackend(
-        layout.shape,
-        lengths=layout.lengths,
-        origins=layout.origins,
+        (args.resolution // 2, args.resolution) if args.cartoon else layout.shape,
+        lengths=(args.box_length / 2, args.box_length) if args.cartoon else layout.lengths,
+        origins=(0.0, -args.box_length / 2) if args.cartoon else layout.origins,
+        cartoon=args.cartoon,
+        precision=args.precision,
         boundary_mode="radiative_outflow",
         slicing="1+log",
         evolve_shift=True,
@@ -202,7 +233,8 @@ def main() -> None:
 
     if args.restart_from is None:
         packed = brill_lindquist_puncture_ccz4(
-            layout,
+            backend if args.cartoon else layout,
+            dtype=backend.state_dtype,
             separation=args.separation,
             total_bare_mass=args.total_bare_mass,
         )
@@ -264,6 +296,14 @@ def main() -> None:
 
     def observe() -> None:
         snapshot = backend.snapshot(state)
+        if args.cartoon:
+            raw = snapshot.ccz4_state
+            if (not np.isfinite(raw).all() or np.any(raw[:, [18, 24]] <= 0)
+                    or np.any(snapshot.projection_audit[:, 2] < 0.5)):
+                raise FloatingPointError(f"invalid Cartoon state at step {state.steps}")
+            snapshot = reconstruct(
+                snapshot, layout, dtype=backend.state_dtype
+            )
         record = observer.observe_snapshot(snapshot)
         record["vulkan"] = {
             "maximum_determinant_residual": float(
@@ -278,6 +318,12 @@ def main() -> None:
             "host_reads": state.host_reads,
             "resident_steps": state.steps,
         }
+        if args.cartoon:
+            record["cartoon"] = {
+                "min_lapse": float(np.min(raw[:, 24])),
+                "max_abs_A": float(np.max(np.abs(raw[:, 9:18]))),
+                "max_abs_theta": float(np.max(np.abs(raw[:, 20]))),
+            }
         records.append(record)
         atomic_json(trajectory_path, records)
         if args.save_snapshots:
@@ -397,6 +443,8 @@ def main() -> None:
             )
         ),
     }
+    if args.cartoon:
+        summary["elapsed_seconds"] = perf_counter() - start_time
     atomic_json(output / "summary.json", summary)
     print(f"wrote {output}")
 

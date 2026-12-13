@@ -52,7 +52,9 @@ class VulkanCCZ4VacuumEvolutionBackend:
 
     Seven state buffers hold the base and projected SSP-RK3 intermediates.
     Together with one RHS and one projection-audit buffer this is the complete
-    resident allocation.  In particular, no Carter primitive, flux, recovery,
+    Cartesian allocation. Cartoon adds a geometry cache and mixed
+    precision adds a rounded state for the FP32 right-hand side.
+    In particular, no Carter primitive, flux, recovery,
     or mixed-vector storage is created for a vacuum puncture run.
     """
 
@@ -74,6 +76,8 @@ class VulkanCCZ4VacuumEvolutionBackend:
         slicing: str = "1+log",
         evolve_shift: bool = True,
         derivative_order: int = 4,
+        cartoon: bool = False,
+        precision: str = "fp32",
         module_path: str | Path | None = None,
     ) -> None:
         if not 1 <= len(shape) <= 3:
@@ -83,6 +87,20 @@ class VulkanCCZ4VacuumEvolutionBackend:
             raise ValueError("each active dimension needs at least four cells")
         self.ndim = len(active_shape)
         self.shape = active_shape + (1,) * (3 - self.ndim)
+        if precision not in {"fp32", "mixed", "fp64"} or (not cartoon and precision != "fp32"):
+            raise ValueError("mixed and fp64 precision require Cartoon evolution")
+        self.precision = precision
+        self.mixed_precision = precision == "mixed"
+        self.state_dtype = np.float32 if precision == "fp32" else np.float64
+        self.cartoon = cartoon
+        if cartoon:
+            if (self.ndim != 2 or derivative_order != 4
+                    or boundary_mode != "radiative_outflow" or module_path is not None):
+                raise ValueError("Cartoon requires (nr, nz), FD4 and radiative_outflow")
+            self.checkpoint_schema = "vulkan-tesseract.cartoon-rz.v2"
+            if precision != "fp32":
+                self.checkpoint_schema = f"vulkan-tesseract.cartoon-rz.{precision}.v1"
+            self.shape = (active_shape[0], 1, active_shape[1])
         self.points = int(np.prod(self.shape))
         active_lengths = (
             (1.0,) * self.ndim
@@ -104,6 +122,11 @@ class VulkanCCZ4VacuumEvolutionBackend:
         ):
             raise ValueError("origins must match the active dimensions")
         self.origins = active_origins + (0.0,) * (3 - self.ndim)
+        if cartoon:
+            if active_origins[0] != 0.0:
+                raise ValueError("Cartoon radial origin must be zero")
+            self.lengths = (active_lengths[0], 1.0, active_lengths[1])
+            self.origins = (0.0, -0.5, active_origins[1])
         self.spacing = tuple(
             self.lengths[axis] / self.shape[axis] for axis in range(3)
         )
@@ -143,8 +166,13 @@ class VulkanCCZ4VacuumEvolutionBackend:
 
         self.spy = _slangpy()
         root = Path(__file__).resolve().parents[1]
+        cartoon_shader = {
+            "fp32": "ccz4_cartoon.slang",
+            "mixed": "ccz4_cartoon_mixed.slang",
+            "fp64": "ccz4_cartoon_fp64.slang",
+        }[precision]
         self.module_path = (
-            root / "tesseract_nr_gpu.slang"
+            root / (cartoon_shader if cartoon else "tesseract_nr_gpu.slang")
             if module_path is None
             else Path(module_path).resolve()
         )
@@ -156,13 +184,27 @@ class VulkanCCZ4VacuumEvolutionBackend:
             self.device, str(self.module_path)
         )
         self.grid = self.spy.grid(shape=(self.points,))
-        matrix = lambda width: self.spy.Tensor.empty(
+        if cartoon:
+            self._rows = self.spy.grid(shape=(self.shape[2],))
+        self._projection_kernel = (
+            self.module.cartoonMixedProjectKernel if self.mixed_precision
+            else self.module.ccz4ProjectGeometryKernel
+        )
+        self._stage_kernel = (
+            self.module.cartoonMixedStageKernel if self.mixed_precision
+            else self.module.ccz4StageKernel
+        )
+        state_type = self.module.float if precision == "fp32" else self.module.double
+        rhs_type = self.module.double if precision == "fp64" else self.module.float
+        matrix = lambda width, dtype=state_type: self.spy.Tensor.empty(
             self.device,
             shape=(self.points, width),
-            dtype=self.module.float,
+            dtype=dtype,
         )
         self._buffers = [matrix(CCZ4_STATE_WIDTH) for _ in range(7)]
-        self._rhs = matrix(CCZ4_STATE_WIDTH)
+        self._geometry = matrix(30, rhs_type) if cartoon else None
+        self._rounded = matrix(CCZ4_STATE_WIDTH, self.module.float) if self.mixed_precision else None
+        self._rhs = matrix(CCZ4_STATE_WIDTH, rhs_type)
         self._projection_audit = matrix(CCZ4_PROJECTION_AUDIT_WIDTH)
         self._current = 0
 
@@ -170,15 +212,20 @@ class VulkanCCZ4VacuumEvolutionBackend:
     def resident_storage_bytes(self) -> int:
         """Explicit state/RHS/audit storage, excluding runtime overhead."""
 
-        scalar_count = (
-            7 * CCZ4_STATE_WIDTH
-            + CCZ4_STATE_WIDTH
-            + CCZ4_PROJECTION_AUDIT_WIDTH
-        )
-        return self.points * scalar_count * np.dtype(np.float32).itemsize
+        return self.storage_bytes(self.points, self.cartoon, self.precision)
+
+    @staticmethod
+    def storage_bytes(points: int, cartoon: bool, precision: str) -> int:
+        state_count = 7 * CCZ4_STATE_WIDTH + CCZ4_PROJECTION_AUDIT_WIDTH
+        rhs_count = CCZ4_STATE_WIDTH + (30 if cartoon else 0)
+        if precision == "mixed":
+            rhs_count += CCZ4_STATE_WIDTH
+        state_bytes = 4 if precision == "fp32" else 8
+        rhs_bytes = 8 if precision == "fp64" else 4
+        return points * (state_count * state_bytes + rhs_count * rhs_bytes)
 
     def _host_state(self, values: np.ndarray) -> np.ndarray:
-        result = np.asarray(values, dtype=np.float32)
+        result = np.asarray(values, dtype=self.state_dtype)
         if result.shape != (self.points, CCZ4_STATE_WIDTH):
             raise ValueError(
                 "ccz4_state must have shape "
@@ -189,7 +236,7 @@ class VulkanCCZ4VacuumEvolutionBackend:
         return np.ascontiguousarray(result)
 
     def _project(self, source: Any, target: Any) -> None:
-        self.module.ccz4ProjectGeometryKernel(
+        self._projection_kernel(
             point=self.grid,
             stateInput=source,
             stateOutput=target,
@@ -198,7 +245,18 @@ class VulkanCCZ4VacuumEvolutionBackend:
 
     def _evaluate_rhs(self, state: Any) -> None:
         nx, ny, nz = self.shape
+        if self.mixed_precision:
+            self.module.cartoonRoundKernel(point=self.grid, source=state, target=self._rounded)
+            state = self._rounded
+        extra = {}
+        if self.cartoon:
+            self.module.cartoonGeometryKernel(
+                point=self.grid, nx=nx, nz=nz, ix=1.0 / self.spacing[0],
+                iz=1.0 / self.spacing[2], state=state, geometry=self._geometry,
+            )
+            extra["geometry"] = self._geometry
         self.module.ccz4VacuumRhsKernel(
+            **extra,
             point=self.grid,
             nx=nx,
             ny=ny,
@@ -245,7 +303,7 @@ class VulkanCCZ4VacuumEvolutionBackend:
         base_weight: float,
         evolved_weight: float,
     ) -> None:
-        self.module.ccz4StageKernel(
+        self._stage_kernel(
             point=self.grid,
             dt=float(dt),
             baseWeight=float(base_weight),
@@ -255,6 +313,11 @@ class VulkanCCZ4VacuumEvolutionBackend:
             rhs=self._rhs,
             output=output,
         )
+
+        if self.cartoon:
+            self.module.cartoonAxisKernel(
+                row=self._rows, nx=self.shape[0], field=output,
+            )
 
     def initialize(self, ccz4_state: np.ndarray) -> VulkanCCZ4VacuumState:
         """Upload and project one packed x-fastest CCZ4 state."""
@@ -400,7 +463,7 @@ class VulkanCCZ4VacuumEvolutionBackend:
                     "checkpoint configuration mismatch: "
                     + ", ".join(mismatch)
                 )
-            packed = np.asarray(checkpoint["ccz4_state"], dtype=np.float32)
+            packed = np.asarray(checkpoint["ccz4_state"], dtype=self.state_dtype)
             time = float(checkpoint["time"])
             steps = int(checkpoint["steps"])
         state = self.initialize(packed)

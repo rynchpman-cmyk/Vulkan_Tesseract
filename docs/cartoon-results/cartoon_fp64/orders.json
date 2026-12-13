@@ -1,0 +1,42 @@
+[
+  {
+    "t": 0.0,
+    "H": 4.078340598959035,
+    "H_decreasing": true
+  },
+  {
+    "t": 0.14,
+    "H": 4.0783094013881875,
+    "H_decreasing": true,
+    "M": 4.0943705839770965,
+    "M_decreasing": true
+  },
+  {
+    "t": 0.16,
+    "H": 4.078301590048768,
+    "H_decreasing": true,
+    "M": 4.094352840517447,
+    "M_decreasing": true
+  },
+  {
+    "t": 0.18,
+    "H": 4.078297862720293,
+    "H_decreasing": true,
+    "M": 4.094324667965938,
+    "M_decreasing": true
+  },
+  {
+    "t": 0.3,
+    "H": 4.078215454651594,
+    "H_decreasing": true,
+    "M": 4.093920794169369,
+    "M_decreasing": true
+  },
+  {
+    "t": 0.5,
+    "H": 4.077747953153895,
+    "H_decreasing": true,
+    "M": 4.092261586860628,
+    "M_decreasing": true
+  }
+]

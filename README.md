@@ -56,6 +56,21 @@ archives.
 See the [Tesseract Studio guide](docs/TESSERACT_STUDIO.md) for the preset
 catalog, safety boundary, and developer contract.
 
+### Experimental axisymmetric collisions
+
+For head-on vacuum punctures, Modified Cartoon evolves a folded radial and
+axial grid on Vulkan. At N=120 this uses 7,200 cells and 16.19 MB of explicit
+FP64 evolution buffers. The existing 3D defaults are unchanged.
+
+```powershell
+.\.venv-slang\Scripts\python run_vulkan_puncture_mots.py --cartoon --precision fp64 --resolution 120 --steps 500
+```
+
+Run one Vulkan backend per process and wait for it to exit before starting
+another. See the [solver guide](docs/MODIFIED_CARTOON.md) and
+[precision study](docs/CARTOON_PRECISION.md) for limitations, tests and
+convergence measurements.
+
 ### Tesseract Spacetime Observatory
 
 Studio now includes a ground-up WebGPU volume renderer backed by an explicit

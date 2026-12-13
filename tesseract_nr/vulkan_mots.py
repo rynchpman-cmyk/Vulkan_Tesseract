@@ -286,6 +286,7 @@ def brill_lindquist_puncture_ccz4(
     *,
     separation: float = 0.78,
     total_bare_mass: float = 1.0,
+    dtype: type | None = None,
 ) -> np.ndarray:
     """Construct equal-mass time-symmetric puncture data directly in CCZ4.
 
@@ -294,6 +295,8 @@ def brill_lindquist_puncture_ccz4(
     lapse is therefore ``alpha=W``.
     """
 
+    if dtype is None:
+        dtype = getattr(layout, "state_dtype", np.float32)
     if separation <= 0.0 or total_bare_mass <= 0.0:
         raise ValueError("separation and total bare mass must be positive")
     axes = [
@@ -321,7 +324,7 @@ def brill_lindquist_puncture_ccz4(
     )
     conformal_factor = psi ** (-2)
     packed = np.zeros(
-        (layout.points, CCZ4_STATE_WIDTH), dtype=np.float32
+        (layout.points, CCZ4_STATE_WIDTH), dtype=dtype
     )
     for axis in range(3):
         packed[:, axis * 3 + axis] = 1.0

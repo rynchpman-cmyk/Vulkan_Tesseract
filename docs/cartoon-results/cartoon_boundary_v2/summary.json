@@ -1,0 +1,81 @@
+{
+  "completed_steps": 500,
+  "configuration": {
+    "boundary_closure": "cartoon-sommerfeld-psi-residual-v2",
+    "boundary_mode": "radiative_outflow",
+    "branch_split_log_radius": 0.2,
+    "cfl": 0.04,
+    "checkpoint_cadence": 50,
+    "compute_constraints": true,
+    "dt": 0.001,
+    "evolution": "experimental-modified-cartoon",
+    "evolution_lengths": [
+      1.5,
+      1.0,
+      3.0
+    ],
+    "evolution_readback_policy": "none between explicit observation/checkpoint requests",
+    "evolution_shape": [
+      60,
+      1,
+      120
+    ],
+    "expansion_tolerance": 0.0005,
+    "individual_maximum_degree": 8,
+    "layout": {
+      "derivative_order": 4,
+      "lengths": [
+        2.1,
+        2.1,
+        3.0
+      ],
+      "minimum_cells_per_radius": 16.0,
+      "origins": [
+        -1.05,
+        -1.05,
+        -1.5
+      ],
+      "packed_snapshot_bytes": 104993280,
+      "reference_cells_per_radius": 16.72,
+      "reference_radius": 0.418,
+      "reference_resolution_gate_passed": true,
+      "shape": [
+        84,
+        84,
+        120
+      ],
+      "spacing": [
+        0.025,
+        0.025,
+        0.025
+      ]
+    },
+    "layout_role": "inscribed Cartesian observer patch",
+    "maximum_degree": 16,
+    "maximum_iterations": 60,
+    "observation_cadence": 500,
+    "precollapsed_lapse": "alpha=W=psi^-2",
+    "resident_storage_bytes": 8092800,
+    "resident_storage_gib": 0.0075370073318481445,
+    "schema": "vulkan-tesseract.puncture-mots-campaign.v1",
+    "separation": 0.78,
+    "slicing": "1+log",
+    "steps": 500,
+    "total_bare_mass": 1.0,
+    "track_individual": true
+  },
+  "elapsed_seconds": 69.68270659999689,
+  "final_time": 0.5000000000000003,
+  "format": "vulkan-tesseract.puncture-mots-summary.v1",
+  "host_reads": 12,
+  "observatory_dropped": 0,
+  "observatory_frames": 0,
+  "qualified_sign_observations": 1,
+  "records": 2,
+  "visualization": {
+    "cadence": 10,
+    "derived_restart_capable": false,
+    "enabled": false,
+    "maximum_axis": 64
+  }
+}

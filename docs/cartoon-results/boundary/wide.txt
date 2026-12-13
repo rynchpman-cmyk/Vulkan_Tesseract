@@ -1,0 +1,5 @@
+initial W,alpha,theta rates at corner, one in [ 0.0000000e+00  0.0000000e+00 -5.7104284e-05] [ 0.0000000e+00  0.0000000e+00 -2.1365437e-05]
+50 peak theta, A 0.000841455 0.007446655
+250 peak theta, A 0.004207862 0.037260506
+500 peak theta, A 0.0084619345 0.07452999
+{'puncture_mask_radius': 0.125, 'boundary_mask_radius': 0.125, 'unmasked_fraction': 0.9987433862433862, 'interior_fraction': 0.7101473922902495, 'hamiltonian_l2_full': 0.2756871929687218, 'hamiltonian_l2_masked': 0.007954068779849109, 'hamiltonian_l2_interior': 0.007836351029227898, 'momentum_l2_full': 0.0010734983580429672, 'momentum_l2_masked': 0.0010728161489204776, 'momentum_l2_interior': 0.0006418403176026189}

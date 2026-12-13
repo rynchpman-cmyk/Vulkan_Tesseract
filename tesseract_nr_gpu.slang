@@ -11,6 +11,7 @@
 // flat one-dimensional spacetime. All stage physics stays device resident.
 
 import "slangpy";
+#ifndef VT_CARTOON_FP64
 import "theory33_qualified_frozen.slang";
 
 static const int VT_STATE_WIDTH = 7;
@@ -2108,6 +2109,7 @@ void theory33ComposeNineFieldKernel(
         material.conserved[0] * tracer[point];
 }
 
+#endif
 struct VTGeometry3
 {
     float metric[9];
@@ -2158,6 +2160,7 @@ VTGeometry3 vtGeometry3(in float input[13])
     return result;
 }
 
+#ifndef VT_CARTOON_FP64
 float vtMetricDot3(
     in float left[3],
     in float metric[9],
@@ -3156,6 +3159,7 @@ void theory33GeometryAuditKernel(
     audit[point, 21] = geometry.sqrtDeterminant;
 }
 
+#endif
 void ccz4ProjectGeometryKernel(
     int point,
     ITensor<float, 2> stateInput,
@@ -3173,6 +3177,9 @@ void ccz4ProjectGeometryKernel(
     }
     metricValues[9] = 1.0;
     VTGeometry3 initial = vtGeometry3(metricValues);
+#ifdef VT_CARTOON_FP64
+    double rescale = ctInverseCubeRoot(initial.sqrtDeterminant * initial.sqrtDeterminant);
+#else
     float rescale = pow(
         max(
             initial.sqrtDeterminant * initial.sqrtDeterminant,
@@ -3180,6 +3187,7 @@ void ccz4ProjectGeometryKernel(
         ),
         -1.0 / 3.0
     );
+#endif
     for (int index = 0; index < 9; ++index)
         metricValues[index] *= rescale;
     VTGeometry3 projected = vtGeometry3(metricValues);
@@ -3246,6 +3254,7 @@ void ccz4ProjectGeometryKernel(
     audit[point, 2] = projected.valid ? 1.0 : 0.0;
 }
 
+#ifndef VT_CARTOON_FP64
 void ccz4PhysicalGeometryKernel(
     int point,
     ITensor<float, 2> state,
@@ -3356,6 +3365,7 @@ void ccz4SumRhsKernel(
     }
 }
 
+#endif
 void ccz4StageKernel(
     int point,
     float dt,
@@ -3376,6 +3386,7 @@ void ccz4StageKernel(
     }
 }
 
+#ifndef VT_CARTOON_FP64
 int vtGridNeighbor(
     int point,
     int axis,
@@ -4609,6 +4620,7 @@ void theory33CMCSourceChangeKernel(
         / max(sqrt(sourceSquared), 1.0e-30);
 }
 
+#endif
 float vtCCZ4InverseSpacing(
     int axis,
     float inverseDx,
@@ -4623,6 +4635,12 @@ float vtCCZ4InverseSpacing(
 
 int vtCCZ4AxisCount(int axis, int nx, int ny, int nz)
 {
+#ifdef VT_CARTOON
+    // All three derivative directions are defined on the meridional plane.
+    return axis == 2 ? nz : nx;
+}
+#include "ccz4_cartoon_derivatives.slang"
+#else
     return axis == 0 ? nx : (axis == 1 ? ny : nz);
 }
 
@@ -4772,6 +4790,7 @@ float vtCCZ4SecondDerivative(
         );
 }
 
+#endif
 float vtCCZ4MetricValue(
     int point,
     int row,
@@ -4789,6 +4808,7 @@ float vtCCZ4MetricValue(
     return value;
 }
 
+#ifndef VT_CARTOON
 float vtCCZ4MetricDerivative(
     int point,
     int row,
@@ -4853,6 +4873,7 @@ float vtCCZ4MetricDerivative(
         );
 }
 
+#endif
 void vtCCZ4Connection(
     int point,
     bool physical,
@@ -4928,6 +4949,7 @@ void vtCCZ4Connection(
     }
 }
 
+#ifndef VT_CARTOON
 float vtCCZ4ConnectionDerivative(
     int point,
     int axis,
@@ -4982,6 +5004,7 @@ float vtCCZ4ConnectionDerivative(
         / (derivativeOrder == 4 ? 12.0 : 2.0);
 }
 
+#endif
 void vtCCZ4ZCovector(
     int point,
     int nx,
@@ -5028,6 +5051,17 @@ void vtCCZ4ZCovector(
     }
 }
 
+#ifdef VT_CARTOON
+void cartoonGeometryKernel(int point, int nx, int nz, float ix, float iz,
+    ITensor<float, 2> state, IWTensor<float, 2> geometry)
+{
+    float g[9] = {}, inv[9] = {}, conn[27] = {}, z[3] = {};
+    vtCCZ4Connection(point,true,nx,1,nz,ix,ix,iz,4,state,g,inv,conn);
+    vtCCZ4ZCovector(point,nx,1,nz,ix,ix,iz,4,state,z);
+    for (int i=0;i<27;++i) geometry[point,i] = conn[i];
+    for (int j=0;j<3;++j) geometry[point,27+j] = z[j];
+}
+#else
 float vtCCZ4ZDerivative(
     int point,
     int axis,
@@ -5074,6 +5108,7 @@ float vtCCZ4ZDerivative(
         / (derivativeOrder == 4 ? 12.0 : 2.0);
 }
 
+#endif
 void vtCCZ4Ricci(
     int point,
     int nx,
@@ -5087,6 +5122,11 @@ void vtCCZ4Ricci(
     out float ricci[9]
 )
 {
+#ifdef VT_CARTOON
+    // In this specialization the input is the geometry cache.
+    float connection[27] = {};
+    for (int i=0;i<27;++i) connection[i] = state[point,i];
+#else
     float metric[9] = {};
     float inverseMetric[9] = {};
     float connection[27] = {};
@@ -5095,6 +5135,7 @@ void vtCCZ4Ricci(
         inverseDx, inverseDy, inverseDz, derivativeOrder, state,
         metric, inverseMetric, connection
     );
+#endif
     for (int first = 0; first < 3; ++first)
     {
         for (int second = 0; second < 3; ++second)
@@ -5171,6 +5212,9 @@ void ccz4VacuumRhsKernel(
     int slicingMode,
     int evolveShift,
     ITensor<float, 2> state,
+#ifdef VT_CARTOON
+    ITensor<float, 2> geometry,
+#endif
     IWTensor<float, 2> rhs
 )
 {
@@ -5194,7 +5238,11 @@ void ccz4VacuumRhsKernel(
     vtCCZ4Ricci(
         point, nx, ny, nz,
         inverseDx, inverseDy, inverseDz,
+#ifdef VT_CARTOON
+        derivativeOrder, geometry, ricci
+#else
         derivativeOrder, state, ricci
+#endif
     );
     float zDown[3] = {};
     vtCCZ4ZCovector(
@@ -5254,7 +5302,11 @@ void ccz4VacuumRhsKernel(
                     point, first, second,
                     nx, ny, nz,
                     inverseDx, inverseDy, inverseDz,
+#ifdef VT_CARTOON
+                    derivativeOrder, geometry
+#else
                     derivativeOrder, state
+#endif
                 );
             }
             dz[first * 3 + second] = derivativeZ;
@@ -5344,11 +5396,11 @@ void ccz4VacuumRhsKernel(
         {
             float dMetric =
                 -2.0 * alpha * conformalA[first * 3 + second]
-                - (2.0 / 3.0)
+                - (float(2) / 3.0)
                 * gt[first * 3 + second]
                 * betaDivergence;
             float dA =
-                -(2.0 / 3.0)
+                -(float(2) / 3.0)
                 * conformalA[first * 3 + second]
                 * betaDivergence;
             for (int axis = 0; axis < 3; ++axis)
@@ -5475,7 +5527,7 @@ void ccz4VacuumRhsKernel(
             scalarRicci
             + 2.0 * divZ
             - aSquared
-            + (2.0 / 3.0) * traceK * traceK
+            + (float(2) / 3.0) * traceK * traceK
             - 2.0 * theta * traceK
             - 2.0 * cosmologicalConstant
         )
@@ -5504,7 +5556,7 @@ void ccz4VacuumRhsKernel(
                 )
                 / phi;
             firstTerm -=
-                (2.0 / 3.0)
+                (float(2) / 3.0)
                 * gtInverse[upper * 3 + first]
                 * vtCCZ4Derivative(
                     point, 19, first, nx, ny, nz,
@@ -5531,7 +5583,7 @@ void ccz4VacuumRhsKernel(
                         inverseDx, inverseDy, inverseDz,
                         derivativeOrder, state
                     )
-                    - (2.0 / 3.0)
+                    - (float(2) / 3.0)
                     * alpha
                     * traceK
                     * zDown[axis]
@@ -5566,7 +5618,7 @@ void ccz4VacuumRhsKernel(
                 );
             }
             dGamma +=
-                (1.0 / 3.0)
+                (float(1) / 3.0)
                 * gtInverse[upper * 3 + axis]
                 * gradientDivergence;
             dGamma -=
@@ -5587,7 +5639,7 @@ void ccz4VacuumRhsKernel(
                 2.0
                 * kappa3
                 * (
-                    (2.0 / 3.0)
+                    (float(2) / 3.0)
                     * zUpConformal[upper]
                     * vtCCZ4Derivative(
                         point, 25 + axis, axis, nx, ny, nz,
@@ -5603,7 +5655,7 @@ void ccz4VacuumRhsKernel(
                 );
         }
         dGamma +=
-            (2.0 / 3.0)
+            (float(2) / 3.0)
             * contractedConformal[upper]
             * betaDivergence
             - 2.0 * alpha * kappa1 * zUpConformal[upper];
@@ -5653,6 +5705,7 @@ void ccz4VacuumRhsKernel(
     }
 }
 
+#ifndef VT_CARTOON_FP64
 // Compact in-situ visualization output.  This kernel deliberately derives
 // observables from the resident CCZ4 state instead of copying the 31-component
 // restart ABI.  Columns are:
@@ -7168,6 +7221,7 @@ void theory33AMRRefluxKernel(
 }
 
 // -------------------------------------------------------------------------
+#endif
 // Nonperiodic physical outer-boundary operators.
 
 #if 1
@@ -7481,6 +7535,14 @@ float vtBoundaryMetricInverseDerivative(
     ITensor<float, 2> state
 )
 {
+#ifdef VT_CARTOON
+    if (axis == 1)
+    {
+        return (ctJ(row)*vtBoundaryMetricInverseValue(point,ctOther(row),column,state)
+              + ctJ(column)*vtBoundaryMetricInverseValue(point,row,ctOther(column),state))
+              * inverseDx/(float(point%nx)+0.5);
+    }
+#endif
     int count = vtBoundaryCount(axis, nx, ny, nz);
     if (count <= 1)
         return 0.0;
@@ -7712,7 +7774,11 @@ void theory33CCZ4RadiativeBoundaryKernel(
     IRWTensor<float, 2> rhs
 )
 {
+#ifdef VT_CARTOON
+    if (point%nx != nx-1 && point/nx != 0 && point/nx != nz-1)
+#else
     if (!vtBoundaryPoint(point, nx, ny, nz))
+#endif
         return;
     float radius;
     float normal[3] = {};
@@ -7724,6 +7790,20 @@ void theory33CCZ4RadiativeBoundaryKernel(
         originX, originY, originZ,
         radius, normal
     );
+#ifdef VT_CARTOON
+    // Read the unmodified vacuum RHS one cell inside each active face.
+    // Corners step diagonally so no boundary thread can write this sample.
+    int interior = point - (point % nx == nx - 1 ? 1 : 0)
+        + (point / nx == 0 ? nx : (point / nx == nz - 1 ? -nx : 0));
+    float innerRadius;
+    float innerNormal[3] = {};
+    vtBoundaryRadiusNormal(
+        interior, nx, ny, nz,
+        1.0 / inverseDx, 1.0 / inverseDy, 1.0 / inverseDz,
+        originX, originY, originZ, innerRadius, innerNormal
+    );
+    float ratio = innerRadius / radius;
+#endif
     for (int component = 0; component < 31; ++component)
     {
         float radialDerivative = 0.0;
@@ -7731,7 +7811,11 @@ void theory33CCZ4RadiativeBoundaryKernel(
         {
             radialDerivative +=
                 normal[axis]
+#ifdef VT_CARTOON
+                * vtCCZ4Derivative(
+#else
                 * vtBoundaryDerivative(
+#endif
                     point, component, axis,
                     nx, ny, nz,
                     inverseDx, inverseDy, inverseDz,
@@ -7750,10 +7834,38 @@ void theory33CCZ4RadiativeBoundaryKernel(
             ? 1.0
             : 0.0;
         float speed = component == 24 ? sqrt(2.0) : 1.0;
+#ifdef VT_CARTOON
+        // Estimate the departure from a pure outgoing 1/r wave using
+        // the interior PDE, and carry this correction outward as r^-3.
+        float innerDerivative = 0.0;
+        for (int a = 0; a <= 2; a += 2)
+        {
+            innerDerivative += innerNormal[a] * vtCCZ4Derivative(
+                interior, component, a, nx, ny, nz,
+                inverseDx, inverseDy, inverseDz, derivativeOrder, state
+            );
+        }
+        float outer = state[point, component];
+        float inner = state[interior, component];
+        float outerTail = outer - asymptotic;
+        float innerTail = inner - asymptotic;
+        // W and the pre-collapsed lapse start as psi^-2. Apply the
+        // Sommerfeld falloff to psi, then transform its rate back.
+        if (component == 18 || component == 24)
+        {
+            outerTail = 2.0 * outer * (sqrt(outer) - 1.0);
+            innerTail = 2.0 * inner * (sqrt(inner) - 1.0);
+        }
+        float residual = rhs[interior, component]
+            + speed * (innerDerivative + innerTail / innerRadius);
+        rhs[point, component] = ratio * ratio * ratio * residual
+            - speed * (radialDerivative + outerTail / radius);
+#else
         rhs[point, component] = -speed * (
             radialDerivative
             + (state[point, component] - asymptotic) / radius
         );
+#endif
     }
 
     float values[13] = {};
@@ -7825,6 +7937,7 @@ void theory33CCZ4RadiativeBoundaryKernel(
 
 #endif
 
+#ifndef VT_CARTOON_FP64
 #if 1
 
 void theory33VectorRadiativeBoundaryKernel(
@@ -9446,3 +9559,5 @@ void theory33StageKernel(
             * (stageState[point, column] + dt * rhs[point, column]);
     }
 }
+
+#endif // non-vacuum kernels
