@@ -53,6 +53,23 @@ def save_snapshot(
     )
 
 
+def save_cartoon_frame(path: Path, snapshot: Any) -> None:
+    """Raw (rho, z) Cartoon state for ForgePlotLib, before Cartesian reconstruction."""
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(
+        path,
+        schema=np.array("vulkan-tesseract.cartoon-rz-frame.v1"),
+        shape=np.asarray(snapshot.shape, dtype=np.int64),
+        lengths=np.asarray(snapshot.lengths, dtype=np.float64),
+        origins=np.asarray(snapshot.origins, dtype=np.float64),
+        derivative_order=np.array(snapshot.derivative_order, dtype=np.int64),
+        ccz4_state=snapshot.ccz4_state,
+        time=np.array(snapshot.time),
+        steps=np.array(snapshot.steps, dtype=np.int64),
+    )
+
+
 def classified_names(record: dict[str, object]) -> list[str]:
     classified = record["common_classified"]
     assert isinstance(classified, dict)
@@ -87,6 +104,8 @@ def main() -> None:
     parser.add_argument("--skip-individual", action="store_true")
     parser.add_argument("--skip-constraints", action="store_true")
     parser.add_argument("--save-snapshots", action="store_true")
+    parser.add_argument("--frame-cadence", type=int, default=0,
+                        help="Cartoon only: save raw (rho, z) frames to frames/ every N steps (0 = off)")
     parser.add_argument(
         "--observatory",
         action="store_true",
@@ -382,11 +401,18 @@ def main() -> None:
             },
         )
 
+    def save_frame() -> None:
+        if args.cartoon and args.frame_cadence > 0:
+            save_cartoon_frame(output / "frames" / f"step_{state.steps:07d}.npz", backend.snapshot(state))
+
     if not records or int(records[-1]["step"]) < starting_step:
         observe()
+    save_frame()
     pump_observatory(capture=True)
     for step in range(starting_step + 1, args.steps + 1):
         backend.step(state, dt)
+        if args.frame_cadence > 0 and (step % args.frame_cadence == 0 or step == args.steps):
+            save_frame()
         pump_observatory(
             capture=(
                 step % args.visualization_cadence == 0

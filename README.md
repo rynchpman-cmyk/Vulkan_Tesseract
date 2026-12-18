@@ -17,7 +17,7 @@ strong-field data, physical boundaries, AMR primitives, and deterministic
 restart. The exact execution boundary and evidence are in the
 [capability alignment manifest](VULKAN_CAPABILITY_PARITY.md).
 
-![Vulkan Tesseract neural spacetime dashboard](tesseract_full_stack_dashboard.png)
+![ForgePlotLib experiment sheet: Brill-Lindquist head-on collision on the Modified Cartoon grid, with exact MOTS horizons, an fp32 | fp64 split view, shift streamlines, strain glyphs and a fourth-order convergence fit](docs/forgeplotlib_puncture_sheet.png)
 
 ## Tesseract Studio
 
@@ -302,6 +302,9 @@ See [architecture](docs/ARCHITECTURE.md) and
 | `tesseract_full_stack_visualizer.py` | Neural-spacetime dashboard renderer |
 | `tesseract_full_stack_dashboard.png` | Repository dashboard image |
 | `export_tessviz.py` | Puncture and full-stack checkpoint scene exporter |
+| `forgeplotlib/` | Solver-native plotting: experiment sheets, exact geometry overlays, `.forge` export ([guide](docs/FORGEPLOTLIB.md)) |
+| `fpl.py` / `export_forge.py` | ForgePlotLib sheet and Forge Canvas exporters |
+| `docs/forgeplotlib_puncture_sheet.png` | README image: ForgePlotLib puncture sheet |
 | `tesseract_nr/scene.py` | `tesseract.scene.v1`, Zarr volumes, meshes and worldtubes |
 | `tesseract_nr/vulkan_observatory.py` | Bounded resident observation and writer staging |
 | `tesseract_studio.py` | Local preset controller, job monitor, and HTTP API |
