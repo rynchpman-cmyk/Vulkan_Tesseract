@@ -164,3 +164,19 @@ What the sheet showed:
   disturbances moving inward from this cell after t ≈ 6.
 - Neutron speeds stay about ten times below the charged speeds (B5). The
   counterflow is concentrated at the surface band and at the axis (A3).
+
+## Common-horizon formation: the fold of Xie & Prasad (2026-12-18)
+
+Full report: [HORIZON_FORMATION_FOLD.md](HORIZON_FORMATION_FOLD.md). Tooling:
+
+- `formation_track.py RUN --finder cartoon|campaign --degree 24 [--seed-from other/formation.json]`
+  tracks both common branches backwards through saved frames (CPU only).
+  `cartoon` uses the native (ρ, z) MOTS finder in `tesseract_nr/cartoon_mots.py`.
+  `campaign` uses the qualified finder on the reconstructed Cartesian patch.
+- `forgeplotlib.formation` reads formation.json and provides the E/O split,
+  fits to O² (leading and next order), the free-exponent fit, the area
+  first-variation diagnostic and `formation_sheet`.
+- `fpl.py formation FILES --ladder-by resolution|degree --primary N --window 0.05 --out plate.png`
+  draws the plate.
+- `check_cartoon_mots.py` benchmarks both finders against exact Brill–Lindquist horizons.
+- `run_vulkan_puncture_mots.py --frame-window T0 T1` saves frames only inside the window.

@@ -285,3 +285,23 @@ class CarterTests(unittest.TestCase):
         from forgeplotlib import CarterRun, carter_sheet
         page = carter_sheet(CarterRun(CARTER, "sc"), compare=CarterRun(CARTER, "normal_equal"), dpi=60)
         self.assertTrue(np.isfinite(page.surface.p).all())
+
+
+class FormationFitTests(unittest.TestCase):
+    """The estimators recover a known fold: Q = Q* + B tau +/- (A tau^1/2 + C tau^3/2)."""
+
+    def test_fold_parameters_are_recovered(self):
+        from forgeplotlib.formation import fit_o2, free_exponent
+        t_star, A, B, C = 0.16321, 0.37, 1.4, -0.8
+        t = 0.1645 + 0.001 * np.arange(60)
+        tau = t - t_star
+        odd = A * tau ** 0.5 + C * tau ** 1.5
+        nxt = fit_o2(t, odd ** 2, 2)
+        # O^2 = A^2 tau + 2AC tau^2 + C^2 tau^3: the quadratic fit truncates the cubic.
+        self.assertAlmostEqual(nxt.t_star, t_star, delta=1e-4)
+        self.assertAlmostEqual(nxt.A, A, delta=5e-3)
+        lead = fit_o2(t, odd ** 2, 1)
+        self.assertGreater(abs(lead.t_star - t_star), abs(nxt.t_star - t_star))  # next order is the better estimator
+        free = free_exponent(t, odd, nxt.t_star)
+        self.assertAlmostEqual(free["p"], 0.5, delta=0.01)
+        self.assertAlmostEqual(free["t_star"], t_star, delta=5e-5)

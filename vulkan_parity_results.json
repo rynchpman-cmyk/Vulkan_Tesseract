@@ -312,7 +312,7 @@
   "implementation_sha256": {
     "run_vulkan_original_workflows.py": "305dc636cd5a05690a04fc615e8b875caf7fef48278b5c0227a133a6249005bf",
     "run_vulkan_parity.py": "8919b3072c5ef275e2e3d8dd122be025ddb326e4149caccb644f44fc9633b6ff",
-    "run_vulkan_puncture_mots.py": "3bbcf5ff0fcf3678fa0dde4f47d28df97cbc81245d7c55efcb3055010b98d64f",
+    "run_vulkan_puncture_mots.py": "44866cbc6c42bad88e37ed61bc59d57ae3aa7ff02a6f7b5d2d1e56fa04705a6b",
     "tesseract_cmc_fp64.slang": "0f49a90752249431b68e69e6c6f7d89379b7fa8ff8d307221540c9edfad46396",
     "tesseract_ctt_fp64.slang": "dc405c7a5f5ce3437e9facfbd2235c2e7172ddff443ed6f2f723d65d2a7153a9",
     "tesseract_nr/production33.py": "f8b0b4b6f7fd21b0fac423be3de0fb8fafdc6cc85fee31b0f3e5e0dee4e60686",

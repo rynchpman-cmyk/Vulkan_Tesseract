@@ -39,6 +39,15 @@ def main() -> None:
     c.add_argument("--dpi", type=float, default=300)
     c.add_argument("--width-in", type=float, default=10.0)
     c.add_argument("--out", type=Path, required=True)
+    h = sub.add_parser("formation", help="common-horizon formation fold (formation_track.py output)")
+    h.add_argument("runs", nargs="+", type=Path, help="formation.json files or run folders")
+    h.add_argument("--ladder-by", choices=("resolution", "degree"), default="resolution",
+                   help="what the C row compares across the inputs")
+    h.add_argument("--primary", type=int, help="resolution for the A/B panels (default: highest)")
+    h.add_argument("--window", type=float, default=0.06, help="fit window above the first pair (M)")
+    h.add_argument("--dpi", type=float, default=300)
+    h.add_argument("--out", type=Path, required=True)
+    h.add_argument("--json", type=Path, help="also write every estimate to this file")
     f = sub.add_parser("field", help="one field, mirrored, with exact horizons and a colour bar")
     f.add_argument("run", type=Path)
     f.add_argument("field")
@@ -49,7 +58,15 @@ def main() -> None:
     f.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
 
-    if args.command == "carter":
+    if args.command == "formation":
+        import json
+        from forgeplotlib.formation import formation_sheet, load_formation
+        page, estimates = formation_sheet([load_formation(p) for p in args.runs], primary=args.primary,
+                                          window=args.window, dpi=args.dpi, ladder_by=args.ladder_by)
+        out = page.surface.save(args.out, dpi=args.dpi)
+        if args.json:
+            args.json.write_text(json.dumps(estimates, indent=1, default=float), encoding="utf-8")
+    elif args.command == "carter":
         from forgeplotlib import CarterRun, carter_sheet
         get = lambda case: CarterRun(args.folder, case, args.n) if case else None
         page = carter_sheet(get(args.case), compare=get(args.compare), control=get(args.control),

@@ -106,6 +106,8 @@ def main() -> None:
     parser.add_argument("--save-snapshots", action="store_true")
     parser.add_argument("--frame-cadence", type=int, default=0,
                         help="Cartoon only: save raw (rho, z) frames to frames/ every N steps (0 = off)")
+    parser.add_argument("--frame-window", type=float, nargs=2, metavar=("T0", "T1"),
+                        help="with --frame-cadence: save frames only for T0 <= t <= T1")
     parser.add_argument(
         "--observatory",
         action="store_true",
@@ -407,11 +409,14 @@ def main() -> None:
 
     if not records or int(records[-1]["step"]) < starting_step:
         observe()
-    save_frame()
+    if args.frame_window is None or args.frame_window[0] <= state.time:
+        save_frame()
     pump_observatory(capture=True)
     for step in range(starting_step + 1, args.steps + 1):
         backend.step(state, dt)
-        if args.frame_cadence > 0 and (step % args.frame_cadence == 0 or step == args.steps):
+        if args.frame_cadence > 0 and (step % args.frame_cadence == 0 or step == args.steps) and (
+                args.frame_window is None
+                or args.frame_window[0] - 0.5 * dt <= state.time <= args.frame_window[1] + 0.5 * dt):
             save_frame()
         pump_observatory(
             capture=(
